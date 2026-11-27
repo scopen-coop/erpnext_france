@@ -337,14 +337,6 @@ frappe.ui.form.on("SEPA Payment Bordereau", {
     frm.trigger("set_naming");
     frm.trigger("setup_line_queries");
     frm.trigger("toggle_manual_lines");
-    if (frm.doc.payment_type !== "Credit") {
-      if ((frm.doc.manual_lines || []).length) {
-        frm.clear_table("manual_lines");
-        frm.refresh_field("manual_lines");
-        frm.trigger("calculate_total");
-      }
-      return;
-    }
     const { party_type } = get_line_types(frm.doc.payment_type);
     (frm.doc.manual_lines || []).forEach((line) => {
       if (line.party_type !== party_type) {
@@ -361,7 +353,7 @@ frappe.ui.form.on("SEPA Payment Bordereau", {
   },
 
   toggle_manual_lines: function (frm) {
-    const show = frm.doc.payment_type === "Credit";
+    const show = ["Credit", "Debit"].includes(frm.doc.payment_type);
     frm.toggle_display("section_manual_lines", show);
     frm.toggle_display("manual_lines", show);
   },
@@ -611,12 +603,25 @@ frappe.ui.form.on("SEPA Payment Bordereau Manual Line", {
     const { party_type } = get_line_types(frm.doc.payment_type);
     frappe.model.set_value(cdt, cdn, "party_type", party_type);
 
-    if (frm.doc.payment_type === "Debit" && row.party) {
-      frappe.db.get_value("Customer", row.party, "sepa_mandate", (customer) => {
-        if (customer && customer.sepa_mandate) {
-          frappe.model.set_value(cdt, cdn, "mandate", customer.sepa_mandate);
-        }
-      });
+    if (frm.doc.payment_type === "Debit") {
+      frappe.model.set_value(cdt, cdn, "mandate", null);
+      if (row.party) {
+        frappe.db.get_value(
+          "Customer",
+          row.party,
+          "sepa_mandate",
+          (customer) => {
+            if (customer && customer.sepa_mandate) {
+              frappe.model.set_value(
+                cdt,
+                cdn,
+                "mandate",
+                customer.sepa_mandate
+              );
+            }
+          }
+        );
+      }
     }
   },
 

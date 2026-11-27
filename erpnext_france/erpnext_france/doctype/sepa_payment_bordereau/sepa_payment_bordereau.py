@@ -239,13 +239,11 @@ class SEPAPaymentBordereau(Document):
 					frappe.throw(_("Row {0}: Amount must be greater than zero").format(line.idx))
 
 	def validate_manual_lines(self):
-		"""Validate manual / advance lines (no invoice). Credit (transfer) only."""
-		if self.payment_type != "Credit":
-			if self.status == "Draft" and self.get_manual_lines():
-				self.set("manual_lines", [])
+		"""Validate manual lines (no invoice): supplier advances (Credit) or customer direct debits (Debit)."""
+		if self.payment_type not in ("Credit", "Debit"):
 			return
 
-		expected_party_type = "Supplier"
+		expected_party_type = "Supplier" if self.payment_type == "Credit" else "Customer"
 
 		for line in self.get_manual_lines():
 			line.party_type = expected_party_type
@@ -256,7 +254,8 @@ class SEPAPaymentBordereau(Document):
 			if not line.document_ref:
 				frappe.throw(_("Manual row {0}: Document Reference is required").format(line.idx))
 
-			if line.party:
+			if self.payment_type == "Credit":
+				line.mandate = None
 				supplier_bank_account = frappe.db.exists(
 					"Bank Account",
 					{"party_type": "Supplier", "party": line.party, "is_default": 1},
