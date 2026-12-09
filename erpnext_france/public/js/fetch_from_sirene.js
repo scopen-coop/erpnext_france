@@ -1,25 +1,40 @@
 // Copyright (c) 2023, scopen.fr and contributors
 // For license information, please see license.txt
 $("head").append(`
-        <style id="dialog-columns-layout">
-            #modal-3 .form-section .form-column:nth-child(1) {
-                flex: 0 0 20% !important;
-                max-width: 20% !important;
-            }
-            #modal-3 .form-section .form-column:nth-child(2) {
-                flex: 0 0 35% !important;
-                max-width: 35% !important;
-            }
-            #modal-3 .form-section .form-column:nth-child(3) {
-                flex: 0 0 10% !important;
-                max-width: 10% !important;
-            }
-            #modal-3 .form-section .form-column:nth-child(4) {
-                flex: 0 0 35% !important;
-                max-width: 35% !important;
-            }
-        </style>
-    `);
+  <style id="sirene-entities-table">
+    .sirene-results {
+      max-height: 400px;
+      overflow: auto;
+      border: 1px solid var(--border-color);
+      border-radius: 8px;
+    }
+    table.sirene-entities thead th {
+      position: sticky;
+      top: 0;
+      z-index: 1;
+      background-color: var(--subtle-fg);
+      color: var(--text-muted);
+      font-weight: 600;
+      border-top: none;
+      border-bottom: none;
+      box-shadow: inset 0 -1px 0 var(--border-color);
+    }
+    table.sirene-entities td {
+      color: var(--text-color);
+      vertical-align: middle;
+      border-top: 1px solid var(--border-color);
+    }
+    .sirene-entity-row {
+      cursor: pointer;
+    }
+    .sirene-entity-row:hover td {
+      background-color: var(--highlight-color);
+    }
+    .sirene-entity-row.selected td {
+      background-color: var(--fg-hover-color);
+    }
+  </style>
+`);
 
 frappe.listview_settings["Customer"] = {
   onload(listview) {
@@ -118,7 +133,7 @@ function import_thirdparty_from_sirene() {
       frappe.call({
         method:
           "erpnext_france.controllers.fetch_company_from_sirene.fetch_company_from_sirene",
-        args: { data },
+        args: {data},
         callback: function (response) {
           if (!response || !response.message) {
             frappe.throw(__("No Response From Server"));
@@ -198,12 +213,16 @@ function selectEntity(etablissements) {
     },
   });
 
-  let $wrapper = dialog2.fields_dict.table_area.$wrapper.append(
-    `<div class="results my-3" style="border: 1px solid #d1d8dd; border-radius: 3px; height: 300px; overflow: auto;"></div>`
+    let $wrapper = dialog2.fields_dict.table_area.$wrapper.append(
+    `<div class="results sirene-results my-3"></div>`
   );
 
   let $results = $wrapper.find(".results");
   $results.append(make_table(entities, doctype));
+  $results.on("click", ".sirene-entity-row", function () {
+    $results.find(".sirene-entity-row").removeClass("selected");
+    $(this).addClass("selected").find('input[name="entity-select"]').prop("checked", true);
+  });
   dialog2.show();
 }
 
@@ -394,107 +413,43 @@ async function createNewDocWithSireneInfo(doctype, entity_chosen) {
 }
 
 function make_table(entities, doctype) {
-  let contents = ``;
-  const columns = [
-    "radio",
-    "company_name",
-    "address1",
-    "creation_date",
-    "code_naf",
-    "siren",
-    "siret",
-  ];
+  const esc = frappe.utils.escape_html;
 
-  let table =
-    '<div class="form-grid-container">' +
-    '    <div class="form-grid">' +
-    '        <div class="grid-heading-row">' +
-    '            <div class="grid-row">' +
-    '               <div class="data-row row">' +
-    '                   <div class="col grid-static-col col-xs-3 ">' +
-    '                       <span class="static-area ellipsis bold">' +
-    __("Company Name") +
-    "</span>" +
-    "                   </div>" +
-    '                   <div class="col grid-static-col col-xs-3">' +
-    '                       <span class="static-area ellipsis bold">' +
-    __("Address") +
-    "</span>" +
-    "                   </div>" +
-    '                   <div class="col grid-static-col col-xs-2">' +
-    '                       <span class="static-area ellipsis bold">' +
-    __("Creation Date") +
-    "</span>" +
-    "                   </div>" +
-    '                   <div class="col grid-static-col col-xs-1">' +
-    '                       <span class="static-area ellipsis bold">' +
-    __("NAF") +
-    "</span>" +
-    "                   </div>" +
-    '                   <div class="col grid-static-col col-xs-1">' +
-    '                       <span class="static-area ellipsis bold">' +
-    __("SIREN") +
-    "</span>" +
-    "                   </div>" +
-    '                   <div class="col grid-static-col col-xs-1">' +
-    '                       <span class="static-area ellipsis bold">' +
-    __("SIRET") +
-    "</span>" +
-    "                   </div>" +
-    "               </div>" +
-    "            </div>" +
-    "        </div>" +
-    '        <div class="grid-body">' +
-    '            <div class="rows">';
-  for (let entity of entities) {
-    table +=
-      '            <div class="grid-row">' +
-      '               <div class="data-row row">' +
-      '                   <div class="col grid-static-col col-xs-3 bold" style="height: auto !important;">' +
-      '                       <input name="entity-select" class="grid-row-check" type="radio" value="' +
-      entity.id +
-      '">' +
-      '                       <span class="static-area ellipsis" style="white-space: normal !important;">' +
-      entity.company_name +
-      "</span>" +
-      "                   </div>" +
-      '                   <div class="col grid-static-col col-xs-3" style="height: auto !important;">' +
-      '                       <span class="static-area ellipsis" style="white-space: normal !important;">' +
-      entity.address_1 +
-      " " +
-      entity.zipcode +
-      " " +
-      entity.town +
-      "                        </span>" +
-      "                   </div>" +
-      '                   <div class="col grid-static-col col-xs-2">' +
-      '                       <span class="static-area ellipsis">' +
-      entity.date_creation +
-      "</span>" +
-      "                   </div>" +
-      '                   <div class="col grid-static-col col-xs-1">' +
-      '                       <span class="col grid-static-col col-xs-2">' +
-      entity.code_naf +
-      "</span>" +
-      "                   </div>" +
-      '                   <div class="col grid-static-col col-xs-1">' +
-      '                       <span class="static-area ellipsis">' +
-      entity.siren +
-      "</span>" +
-      "                   </div>" +
-      '                   <div class="col grid-static-col col-xs-1">' +
-      '                       <span class="static-area ellipsis">' +
-      entity.siret +
-      "</span>" +
-      "                   </div>" +
-      "               </div>" +
-      "           </div>";
-  }
+  const rows = entities
+    .map(
+      (entity) => `
+        <tr class="sirene-entity-row">
+          <td class="text-center">
+            <input type="radio" name="entity-select" value="${entity.id}">
+          </td>
+          <td class="bold">${esc(entity.company_name)}</td>
+          <td>
+            <div>${esc(entity.address_1)}</div>
+            <div class="text-muted">${esc(entity.zipcode)} ${esc(entity.town)}</div>
+          </td>
+          <td class="text-nowrap">${esc(frappe.datetime.str_to_user(entity.date_creation))}</td>
+          <td class="text-nowrap">${esc(entity.code_naf)}</td>
+          <td class="text-nowrap">${esc(entity.siren)}</td>
+          <td class="text-nowrap">${esc(entity.siret)}</td>
+        </tr>`
+    )
+    .join("");
 
-  table += "           </div>" + "     </div>";
-  +" </div>";
-
-  return table;
+  return `
+    <table class="table table-sm mb-0 sirene-entities">
+      <thead>
+        <tr>
+          <th style="width: 32px;"></th>
+          <th>${__("Company Name")}</th>
+          <th>${__("Address")}</th>
+          <th class="text-nowrap">${__("Creation Date")}</th>
+          <th>${__("NAF")}</th>
+          <th>${__("SIREN")}</th>
+          <th>${__("SIRET")}</th>
+        </tr>
+      </thead>
+      <tbody>${rows}</tbody>
+    </table>`;
 }
 
 /**
@@ -504,11 +459,11 @@ function update_thirdparty_from_sirene(frm) {
   let currentDoc = frm.doc;
 
   let data = null;
-  const { sirene, siret } = frm.doc;
+  const {sirene, siret} = frm.doc;
   if (siret !== null) {
-    data = { siret };
+    data = {siret};
   } else if (sirene !== null) {
-    data = { sirene };
+    data = {sirene};
   } else {
     frappe.throw(
       __("SIRET or SIRENE must be specified to retrieve a third party")
@@ -524,7 +479,7 @@ function update_thirdparty_from_sirene(frm) {
         freeze_message: __("Retrieving data..."),
         method:
           "erpnext_france.controllers.fetch_company_from_sirene.fetch_company_from_siret_or_siren",
-        args: { data },
+        args: {data},
         callback: function (response) {
           if (!response || !response.message) {
             frappe.throw(__("No Response From Server"));
@@ -585,7 +540,7 @@ async function selectFields(frm, currentDoc, etablissement) {
       },
       5
     );
-    AddressDoc = { address_line1: "", pincode: "", city: "", country: "" };
+    AddressDoc = {address_line1: "", pincode: "", city: "", country: ""};
   }
 
   let doctype;
@@ -685,6 +640,7 @@ async function selectFields(frm, currentDoc, etablissement) {
           }
         );
       }
+
       addComparisonRow(
         "",
         "",
@@ -910,20 +866,20 @@ async function selectFields(frm, currentDoc, etablissement) {
             current: AddressDoc.pincode,
             sirene: entity.zipcode,
           },
-          { name: "city", current: AddressDoc.city, sirene: entity.town },
+          {name: "city", current: AddressDoc.city, sirene: entity.town},
           {
             name: "country",
             current: AddressDoc.country,
             sirene: entity.country,
           },
-          { name: "siren", current: currentDoc.siren, sirene: entity.siren },
-          { name: "siret", current: currentDoc.siret, sirene: entity.siret },
+          {name: "siren", current: currentDoc.siren, sirene: entity.siren},
+          {name: "siret", current: currentDoc.siret, sirene: entity.siret},
           {
             name: "code_naf",
             current: currentDoc.code_naf,
             sirene: entity.code_naf,
           },
-          { name: "tax_id", current: currentDoc.tax_id, sirene: entity.tax_id },
+          {name: "tax_id", current: currentDoc.tax_id, sirene: entity.tax_id},
           {
             name: "legal_form",
             current: currentDoc.legal_form,
@@ -1004,10 +960,10 @@ function sirenePrintCheckbox(field_name, match) {
 }
 
 const FIELD_MAPPING = {
-  company_address_line1: { doctype: "Address", field: "address_line1" },
-  company_city: { doctype: "Address", field: "city" },
-  company_pincode: { doctype: "Address", field: "pincode" },
-  company_country: { doctype: "Address", field: "country" },
+  company_address_line1: {doctype: "Address", field: "address_line1"},
+  company_city: {doctype: "Address", field: "city"},
+  company_pincode: {doctype: "Address", field: "pincode"},
+  company_country: {doctype: "Address", field: "country"},
 };
 
 function separateAndMapFields(fields, baseDoctype) {
@@ -1028,7 +984,7 @@ function separateAndMapFields(fields, baseDoctype) {
     }
   }
 
-  return { doctypeFields, addressFields };
+  return {doctypeFields, addressFields};
 }
 
 async function collectSelectedFields(dialog3, doctype, entity) {
@@ -1068,7 +1024,7 @@ async function updateFieldsWithSireneInfo(
       return;
     }
 
-    const { doctypeFields, addressFields } = separateAndMapFields(
+    const {doctypeFields, addressFields} = separateAndMapFields(
       allFields,
       doctype
     );
@@ -1137,7 +1093,7 @@ function checkValue(datas) {
   $.map(datas, function (item, idx) {
     const dval = item.dval != null ? String(item.dval) : "";
     const sval = item.sval != null ? String(item.sval) : "";
-    match &&= dval.localeCompare(sval, "fr", { sensitivity: "accent" }) === 0;
+    match &&= dval.localeCompare(sval, "fr", {sensitivity: "accent"}) === 0;
   });
   return match;
 }
