@@ -2,7 +2,13 @@
 # For license information, please see license.txt
 import frappe
 from erpnext import is_perpetual_inventory_enabled
-from erpnext.accounts.doctype.gl_entry.gl_entry import rename_temporarily_named_docs
+
+try:
+	from erpnext.accounts.doctype.gl_entry.gl_entry import rename_temporarily_named_docs
+except ImportError:
+	# Removed in ERPNext v15.129.0: ledger entries now keep their hash name, nothing to rename
+	rename_temporarily_named_docs = None
+
 from erpnext.accounts.doctype.sales_invoice.sales_invoice import (
 	SalesInvoice,
 	update_linked_doc,
@@ -68,7 +74,8 @@ class SalesInvoiceFrance(SalesInvoice):
 
 		# this sequence because outstanding may get -ve
 		self.make_gl_entries()
-		rename_temporarily_named_docs("GL Entry")
+		if rename_temporarily_named_docs:
+			rename_temporarily_named_docs("GL Entry")
 
 		if self.update_stock == 1:
 			self.repost_future_sle_and_gle()
