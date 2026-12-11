@@ -2,19 +2,8 @@
 # For license information, please see license.txt
 import frappe
 from erpnext import is_perpetual_inventory_enabled
-
-try:
-	from erpnext.accounts.doctype.gl_entry.gl_entry import rename_temporarily_named_docs
-except ImportError:
-	# Removed in ERPNext v15.129.0: ledger entries now keep their hash name, nothing to rename
-	rename_temporarily_named_docs = None
-
-from erpnext.accounts.doctype.sales_invoice.sales_invoice import (
-	SalesInvoice,
-	update_linked_doc,
-)
+from erpnext.accounts.doctype.sales_invoice.sales_invoice import SalesInvoice
 from erpnext.accounts.general_ledger import merge_similar_entries
-from erpnext.accounts.party import get_party_account
 from erpnext.accounts.utils import get_account_currency
 from erpnext.assets.doctype.asset.depreciation import (
 	depreciate_asset,
@@ -24,88 +13,21 @@ from erpnext.assets.doctype.asset.depreciation import (
 	reverse_depreciation_entry_made_after_disposal,
 )
 from erpnext.controllers.accounts_controller import validate_account_head
-from erpnext.setup.doctype.company.company import update_company_current_month_sales
 from frappe import _
 from frappe.utils import cint, flt
 
 from erpnext_france.controllers.accounts_controller import (
 	make_exchange_gain_loss_gl_entries,
-	update_against_document_in_jv,
+)
+from erpnext_france.controllers.accounts_controller import (
+	update_against_document_in_jv as france_update_against_document_in_jv,
 )
 
 
 class SalesInvoiceFrance(SalesInvoice):
-	def on_submit(self):
-		if cint(self.is_pos) == 1 or self.is_return:  # Mo
-			super().on_submit()
-			return
-
-		self.validate_pos_paid_amount()
-
-		if not self.auto_repeat:
-			frappe.get_doc("Authorization Control").validate_approving_authority(
-				self.doctype, self.company, self.base_grand_total, self
-			)
-
-		self.check_prev_docstatus()
-
-		if self.is_return and not self.update_billed_amount_in_sales_order:
-			# NOTE status updating bypassed for is_return
-			self.status_updater = []
-
-		self.update_status_updater_args()
-		self.update_prevdoc_status()
-
-		self.update_billing_status_in_dn()
-		self.clear_unallocated_mode_of_payments()
-
-		# Updating stock ledger should always be called after updating prevdoc status,
-		# because updating reserved qty in bin depends upon updated delivered qty in SO
-		if self.update_stock == 1:
-			for table_name in ["items", "packed_items"]:
-				if not self.get(table_name):
-					continue
-
-				self.make_bundle_for_sales_purchase_return(table_name)
-				self.make_bundle_using_old_serial_batch_fields(table_name)
-
-			self.update_stock_reservation_entries()
-			self.update_stock_ledger()
-
-		# this sequence because outstanding may get -ve
-		self.make_gl_entries()
-		if rename_temporarily_named_docs:
-			rename_temporarily_named_docs("GL Entry")
-
-		if self.update_stock == 1:
-			self.repost_future_sle_and_gle()
-
-		if not self.is_return:
-			self.update_billing_status_for_zero_amount_refdoc("Delivery Note")
-			self.update_billing_status_for_zero_amount_refdoc("Sales Order")
-			self.check_credit_limit()
-
-		if not cint(self.is_pos) == 1 and not self.is_return:
-			update_against_document_in_jv(self)  # Erpnext France Modif
-
-		self.update_time_sheet(self.name)
-
-		if frappe.db.get_single_value("Selling Settings", "sales_update_frequency") == "Each Transaction":
-			update_company_current_month_sales(self.company)
-			self.update_project()
-		update_linked_doc(self.doctype, self.name, self.inter_company_invoice_reference)
-
-		# create the loyalty point ledger entry if the customer is enrolled in any loyalty program
-		if not self.is_return and not self.is_consolidated and self.loyalty_program:
-			self.make_loyalty_point_entry()
-		elif self.is_return and self.return_against and not self.is_consolidated and self.loyalty_program:
-			against_si_doc = frappe.get_doc("Sales Invoice", self.return_against)
-			against_si_doc.delete_loyalty_point_entry()
-			against_si_doc.make_loyalty_point_entry()
-		if self.redeem_loyalty_points and not self.is_consolidated and self.loyalty_points:
-			self.apply_loyalty_points()
-
-		self.process_common_party_accounting()
+	def update_against_document_in_jv(self):
+		"""Allocate erpnext_france down payments; called by ERPNext's on_submit."""
+		france_update_against_document_in_jv(self)
 
 	def _validate(self):
 		super()._validate()
